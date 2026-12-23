@@ -1,0 +1,1764 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>逃離廢棄醫院</title>
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --bg:#06090a; --panel:#0d1516; --panel2:#111d1e; --line:#26393a;
+    --ink:#d8e2d9; --muted:#8fa39b; --accent:#9fd8b4; --danger:#e5484d;
+    --amber:#e8c476; --teal:#2e5f5d;
+  }
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;}
+  body{
+    min-height:100dvh;
+    background:
+      radial-gradient(900px 500px at 50% -10%, #16302e 0%, transparent 60%),
+      radial-gradient(700px 420px at 90% 110%, #1c1114 0%, transparent 55%),
+      var(--bg);
+    padding:14px 14px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .wrap{max-width:1120px;margin:0 auto}
+  /* ---------- top HUD ---------- */
+  .hud{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin-bottom:10px}
+  .objective{
+    flex:1 1 320px;background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:10px;padding:10px 14px;
+    box-shadow:inset 0 0 0 1px #00000055, 0 6px 18px #00000066;
+  }
+  .objective .label{font-size:11px;letter-spacing:.35em;color:var(--muted);margin-bottom:3px}
+  .objective .text{font-size:17px;font-weight:700;line-height:1.35}
+  .objective .text b{color:var(--accent)}
+  .hud-side{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}
+  .stat{
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:8px 12px;min-width:86px;text-align:center;
+  }
+  .stat .k{font-size:11px;letter-spacing:.25em;color:var(--muted)}
+  .stat .v{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25}
+  .stat .v.warn{color:var(--danger)}
+  button{
+    font:inherit;cursor:pointer;color:var(--ink);
+    background:linear-gradient(180deg,#1a2b2b,#101c1c);
+    border:1px solid var(--line);border-radius:10px;
+    min-height:44px;padding:8px 14px;font-weight:700;
+    box-shadow:0 4px 12px #00000055;
+  }
+  button:hover{border-color:#3d5c5a;background:linear-gradient(180deg,#213636,#142424)}
+  button:active{transform:translateY(1px)}
+  button.primary{
+    background:linear-gradient(180deg,#7e1f24,#571418);border-color:#a33;
+    color:#ffe9e9;font-size:17px;padding:12px 30px;letter-spacing:.2em;
+  }
+  button.primary:hover{background:linear-gradient(180deg,#96262c,#66181d)}
+  /* ---------- inventory ---------- */
+  .inventory{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;min-height:34px;align-items:center}
+  .inventory .label{font-size:11px;letter-spacing:.3em;color:var(--muted);margin-right:2px}
+  .item{
+    display:inline-flex;align-items:center;gap:6px;
+    background:#12201d;border:1px solid #2c4a42;color:#cfe8d4;
+    border-radius:999px;padding:5px 12px 5px 8px;font-size:13.5px;font-weight:700;
+    animation:pop .35s ease;
+  }
+  .item .ico{
+    width:20px;height:20px;border-radius:5px;display:grid;place-items:center;
+    background:#0a1512;border:1px solid #2c4a42;font-size:12px;color:var(--amber);
+  }
+  .item.empty{background:transparent;border-style:dashed;color:var(--muted);font-weight:400}
+  @keyframes pop{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+  /* ---------- stage ---------- */
+  .stage{
+    position:relative;border-radius:14px;overflow:hidden;
+    border:1px solid #2c4442;background:#000;
+    box-shadow:0 24px 60px #000000aa, inset 0 0 0 1px #000;
+    aspect-ratio:8/5;max-height:min(72dvh,700px);margin:0 auto;width:100%;
+  }
+  canvas{width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+  .scanlines{position:absolute;inset:0;pointer-events:none;z-index:3;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px);
+    mix-blend-mode:multiply;opacity:.55}
+  .vignette{position:absolute;inset:0;pointer-events:none;z-index:3;
+    background:radial-gradient(ellipse at center,transparent 52%,rgba(0,0,0,.72) 100%)}
+  .danger-frame{position:absolute;inset:0;pointer-events:none;z-index:4;border-radius:14px;
+    box-shadow:inset 0 0 90px rgba(229,72,77,0);transition:box-shadow .25s}
+  .danger-frame.on{box-shadow:inset 0 0 110px rgba(229,72,77,.75)}
+  .prompt{
+    position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;
+    background:rgba(5,10,10,.88);border:1px solid #3d5c5a;border-radius:999px;
+    padding:8px 16px;font-size:14.5px;font-weight:700;white-space:nowrap;
+    display:none;align-items:center;gap:8px;max-width:94%;
+  }
+  .prompt.show{display:flex}
+  .prompt .key{
+    background:#e8e2cf;color:#141a18;border-radius:5px;padding:1px 8px;
+    font-size:13px;font-weight:900;box-shadow:0 2px 0 #8a8468;
+  }
+  .alert-eye{
+    position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:5;
+    display:none;flex-direction:column;align-items:center;gap:4px;pointer-events:none;
+  }
+  .alert-eye.show{display:flex}
+  .alert-eye .eye{font-size:26px;line-height:1;color:#fff;text-shadow:0 0 12px rgba(229,72,77,.9)}
+  .alert-eye .bar{width:110px;height:7px;border:1px solid #ffffff88;border-radius:99px;overflow:hidden;background:#00000088}
+  .alert-eye .fill{height:100%;width:0%;background:linear-gradient(90deg,#e8c476,#e5484d)}
+  .hidden-tag{
+    position:absolute;top:12px;right:12px;z-index:5;display:none;
+    background:rgba(5,10,10,.85);border:1px solid #3d5c5a;border-radius:8px;
+    padding:6px 12px;font-size:13px;font-weight:700;color:var(--accent);
+  }
+  .hidden-tag.show{display:block}
+  /* ---------- overlays ---------- */
+  .overlay{
+    position:absolute;inset:0;z-index:8;display:none;
+    align-items:center;justify-content:center;padding:18px;
+    background:radial-gradient(ellipse at center,rgba(4,8,8,.45),rgba(2,4,4,.88) 90%);
+  }
+  .overlay.show{display:flex}
+  .card{
+    max-width:560px;width:100%;text-align:center;
+    background:linear-gradient(180deg,rgba(16,26,26,.96),rgba(9,15,15,.97));
+    border:1px solid #33504d;border-radius:16px;padding:26px 28px;
+    box-shadow:0 30px 70px #000c, inset 0 0 60px #00000066;
+    max-height:100%;overflow:auto;
+  }
+  .card .chapter{font-size:12px;letter-spacing:.5em;color:var(--muted);margin-bottom:8px}
+  .card h1{
+    margin:0 0 6px;font-size:clamp(34px,7vw,52px);letter-spacing:.14em;font-weight:900;
+    color:#eef3ea;text-shadow:3px 3px 0 #12332f, 6px 6px 0 rgba(126,31,36,.55);
+    font-family:"Noto Serif TC","Songti TC",serif;
+  }
+  .card h2{margin:0 0 10px;font-size:28px;letter-spacing:.15em;font-family:"Noto Serif TC","Songti TC",serif}
+  .card p{margin:10px 0;line-height:1.85;color:#c3d2c6;font-size:15.5px}
+  .card p .red{color:#ff8a8e;font-weight:700}
+  .controls-grid{
+    display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:16px 0 20px;
+  }
+  .controls-grid span{
+    background:#0b1514;border:1px solid var(--line);border-radius:8px;
+    padding:6px 12px;font-size:13px;color:var(--muted);
+  }
+  .controls-grid b{color:var(--ink)}
+  .end-stats{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:16px 0}
+  .end-stats .stat{min-width:104px}
+  .rank{font-size:15px;color:var(--amber);font-weight:800;letter-spacing:.1em}
+  /* keypad */
+  .keypad-display{
+    font-size:34px;letter-spacing:.55em;font-weight:900;text-align:center;
+    background:#07100c;border:1px solid #2c4a42;border-radius:10px;
+    padding:12px 0 12px .55em;margin:14px auto;max-width:280px;color:var(--accent);
+    font-variant-numeric:tabular-nums;min-height:66px;
+  }
+  .keypad{display:grid;grid-template-columns:repeat(3,72px);gap:8px;justify-content:center}
+  .keypad button{font-size:20px;min-height:54px;border-radius:12px}
+  .keypad button.fn{font-size:14px;color:var(--muted)}
+  .keypad-msg{min-height:24px;color:#ff8a8e;font-weight:700;margin-top:10px}
+  /* journal */
+  .journal-list{text-align:left;display:grid;gap:12px;margin:14px 0}
+  .journal-entry{background:#0b1514;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .journal-entry h3{margin:0 0 5px;font-size:15px;color:var(--amber)}
+  .journal-entry p{margin:0;font-size:14px;line-height:1.75;color:#c3d2c6}
+  .journal-empty{color:var(--muted)}
+  /* ---------- dialogue ---------- */
+  .dialogue{
+    margin-top:10px;background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:12px;padding:12px 16px;min-height:78px;
+    display:flex;gap:14px;align-items:flex-start;cursor:pointer;
+  }
+  .dialogue .who{
+    flex:0 0 auto;font-size:12px;letter-spacing:.3em;color:var(--amber);
+    border:1px solid #4a3f22;background:#1a1608;border-radius:6px;padding:4px 9px;margin-top:2px;
+    font-weight:800;white-space:nowrap;
+  }
+  .dialogue .who.danger{color:#ff8a8e;border-color:#5c2226;background:#1d0a0b}
+  .dialogue .body{font-size:16px;line-height:1.75;flex:1}
+  .dialogue .body .dim{color:var(--muted)}
+  /* ---------- touch controls ---------- */
+  .touch{display:none;margin-top:12px;gap:12px;align-items:center;justify-content:space-between;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+  .joy{
+    position:relative;width:132px;height:132px;border-radius:50%;flex:0 0 auto;
+    background:radial-gradient(circle,#162424 0 58%,#0d1818 60%);
+    border:1px solid var(--line);touch-action:none;
+  }
+  .joy .nub{
+    position:absolute;left:50%;top:50%;width:54px;height:54px;border-radius:50%;
+    transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 35% 30%,#3d5c5a,#1c3030);
+    border:1px solid #4a6e6a;box-shadow:0 6px 14px #000a;pointer-events:none;
+  }
+  .touch-btns{display:flex;gap:10px;align-items:center}
+  .touch-btns button{
+    width:74px;height:74px;border-radius:50%;font-size:14px;line-height:1.3;padding:4px;
+  }
+  .touch-btns button.act{background:linear-gradient(180deg,#7e1f24,#571418);border-color:#a33;color:#ffe9e9;font-size:16px}
+  .touch-btns button.toggled{outline:2px solid var(--amber);color:var(--amber)}
+  .hint{margin-top:10px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7}
+  @media (pointer:coarse){ .touch{display:flex} .hint .kb{display:none} }
+  @media (max-width:640px){
+    body{padding:10px 10px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+    .stage{aspect-ratio:4/3.4;max-height:none}
+    .overlay{padding:10px}
+    .card{padding:12px 16px}
+    .card h1{font-size:30px;margin-bottom:2px}
+    .card .chapter{margin-bottom:3px}
+    .card p{font-size:13.5px;line-height:1.55;margin:5px 0}
+    .controls-grid{margin:8px 0 10px;gap:6px}
+    .controls-grid span{font-size:12px;padding:5px 9px}
+    .card .kb-only{display:none}
+    button.primary{padding:10px 26px;font-size:16px}
+    .dialogue .body{font-size:15px}
+    .objective .text{font-size:15.5px}
+    .stat{min-width:72px;padding:7px 9px}
+    .prompt{font-size:13.5px;bottom:10px}
+    .touch{gap:8px}
+    .joy{width:112px;height:112px}
+    .touch-btns{gap:8px}
+    .touch-btns button{width:64px;height:64px;font-size:13px}
+    .keypad{grid-template-columns:repeat(3,64px)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .item{animation:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hud">
+    <div class="objective">
+      <div class="label">目 標</div>
+      <div class="text" id="objectiveText">醒來了……先看看這間病房。</div>
+    </div>
+    <div class="hud-side">
+      <div class="stat"><div class="k">時間</div><div class="v" id="statTime">00:00</div></div>
+      <div class="stat"><div class="k">日記殘頁</div><div class="v" id="statDiary">0 / 5</div></div>
+      <div class="stat"><div class="k">被抓</div><div class="v" id="statCaught">0</div></div>
+      <button id="btnJournal" type="button">線索</button>
+      <button id="btnSound" type="button">聲音：開</button>
+      <button id="btnRestart" type="button">重來</button>
+    </div>
+  </div>
+
+  <div class="inventory" id="inventory"><span class="label">隨身物品</span></div>
+
+  <div class="stage" id="stage">
+    <canvas id="game" width="960" height="600"></canvas>
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+    <div class="danger-frame" id="dangerFrame"></div>
+    <div class="alert-eye" id="alertEye">
+      <div class="eye">◉</div>
+      <div class="bar"><div class="fill" id="alertFill"></div></div>
+    </div>
+    <div class="hidden-tag" id="hiddenTag">躲在櫃子裡 — 按 E 出來</div>
+    <div class="prompt" id="prompt"><span class="key">E</span><span id="promptText"></span></div>
+
+    <!-- intro -->
+    <div class="overlay show" id="ovIntro">
+      <div class="card">
+        <div class="chapter">第 一 章</div>
+        <h1>逃離廢棄醫院</h1>
+        <p>你在 302 號病房醒來，手腕上還綁著病患手環。<br>
+        這間醫院已經廢棄多年，門卻從外面鎖上了。<br>
+        走廊深處，傳來拖著腳步的聲音——<span class="red">有什麼東西，正在巡房。</span></p>
+        <p>找線索、開門、躲進櫃子。<b>不要被她抓到。</b></p>
+        <div class="controls-grid">
+          <span class="kb-only"><b>WASD / 方向鍵</b> 移動</span>
+          <span class="kb-only"><b>E</b> 調查・開門・躲藏</span>
+          <span class="kb-only"><b>Shift</b> 奔跑（有腳步聲）</span>
+          <span class="kb-only"><b>C</b> 蹲行（安靜但慢）</span>
+          <span>左搖桿移動・調查鈕互動・躲進鐵櫃甩掉她</span>
+        </div>
+        <button class="primary" id="btnStart" type="button">醒 來</button>
+        <p class="kb-only" style="font-size:13px;color:var(--muted)">建議戴耳機。聽到心跳聲，代表她很近了。</p>
+      </div>
+    </div>
+
+    <!-- keypad -->
+    <div class="overlay" id="ovKeypad">
+      <div class="card">
+        <h2>護理站密碼鎖</h2>
+        <p>四位數字。按鍵上的磨損痕跡，停在某個時間。</p>
+        <div class="keypad-display" id="keypadDisplay">____</div>
+        <div class="keypad" id="keypad"></div>
+        <div class="keypad-msg" id="keypadMsg"></div>
+        <button id="btnKeypadClose" type="button" style="margin-top:8px">離開</button>
+      </div>
+    </div>
+
+    <!-- journal -->
+    <div class="overlay" id="ovJournal">
+      <div class="card">
+        <h2>線索與日記</h2>
+        <div class="journal-list" id="journalList"></div>
+        <button class="primary" id="btnJournalClose" type="button" style="font-size:15px;padding:10px 26px">關 閉</button>
+      </div>
+    </div>
+
+    <!-- caught -->
+    <div class="overlay" id="ovCaught">
+      <div class="card" style="background:linear-gradient(180deg,rgba(40,8,10,.96),rgba(16,4,5,.97));border-color:#7e1f24">
+        <h2 style="color:#ffb3b6">她找到你了</h2>
+        <p id="caughtText">冰冷的手抓住你的腳踝。你在尖叫中失去意識……<br>醒來時，你回到了相對安全的地方。物品都還在。</p>
+        <button class="primary" id="btnCaughtOk" type="button">再 試 一 次</button>
+      </div>
+    </div>
+
+    <!-- ending -->
+    <div class="overlay" id="ovEnd">
+      <div class="card">
+        <div class="chapter">第 一 章 ・ 完</div>
+        <h2>你逃出去了</h2>
+        <p>出口的門在身後重重關上。清晨的冷空氣灌進肺裡，<br>
+        你回頭看——三樓的窗邊，一個白色身影正靜靜站著。<br>
+        她還在等下一個病人。</p>
+        <div class="end-stats">
+          <div class="stat"><div class="k">逃脫時間</div><div class="v" id="endTime">--:--</div></div>
+          <div class="stat"><div class="k">日記殘頁</div><div class="v" id="endDiary">0 / 5</div></div>
+          <div class="stat"><div class="k">被抓次數</div><div class="v" id="endCaught">0</div></div>
+        </div>
+        <p class="rank" id="endRank"></p>
+        <button class="primary" id="btnAgain" type="button">再 玩 一 次</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialogue" id="dialogue" title="點一下看完整句">
+    <div class="who" id="dlgWho">旁白</div>
+    <div class="body" id="dlgBody">頭好痛……這是哪裡？消毒水的味道，還有……鐵鏽味。</div>
+  </div>
+
+  <div class="touch">
+    <div class="joy" id="joy"><div class="nub" id="joyNub"></div></div>
+    <div class="touch-btns">
+      <button id="btnSneak" type="button">蹲行</button>
+      <button id="btnRun" type="button">奔跑</button>
+      <button class="act" id="btnAct" type="button">調查</button>
+    </div>
+  </div>
+
+  <p class="hint"><span class="kb">WASD / 方向鍵移動　・　E 調查　・　Shift 奔跑（吵）　・　C 蹲行（安靜）　・　躲進鐵櫃可以甩掉她　・　</span>關上房門能擋住她的視線，但她會自己開門。</p>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   逃離廢棄醫院 — 像素恐怖探索解謎
+   純 Canvas 程式繪製像素場景，無外部素材。
+   ============================================================ */
+var TILE = 32, MW = 46, MH = 30;
+var canvas = document.getElementById("game");
+var ctx = canvas.getContext("2d");
+ctx.imageSmoothingEnabled = false;
+
+/* ---------------- map ---------------- */
+var walls = {}; // "x,y" -> true
+function wallRect(x,y,w,h){ for(var i=0;i<w;i++)for(var j=0;j<h;j++) walls[(x+i)+","+(y+j)]=true; }
+function buildWalls(){
+  walls = {};
+  wallRect(0,0,MW,1); wallRect(0,MH-1,MW,1); wallRect(0,0,1,MH); wallRect(MW-1,0,1,MH);
+  // top rooms separators
+  wallRect(10,1,1,8); wallRect(20,1,1,8); wallRect(31,1,1,8);
+  // bottom rooms separators
+  wallRect(10,15,1,14); wallRect(20,15,1,14); wallRect(31,15,1,14);
+  // horizontal walls with door gaps
+  var topDoors=[5,15,25,38], botDoors=[5,15,25,38];
+  for(var x=0;x<MW;x++){
+    if(topDoors.indexOf(x)<0) walls[x+",9"]=true;
+    if(botDoors.indexOf(x)<0) walls[x+",14"]=true;
+  }
+  // exit door tile in east wall (special)
+  walls[(MW-1)+",21"]=true;
+}
+buildWalls();
+function isWall(tx,ty){
+  if(tx<0||ty<0||tx>=MW||ty>=MH) return true;
+  return !!walls[tx+","+ty];
+}
+
+/* floor zones for tinting */
+var zones=[
+  {x:1,y:1,w:9,h:8,c:"#26332f",name:"302 病房"},
+  {x:11,y:1,w:9,h:8,c:"#25302e",name:"304 病房"},
+  {x:21,y:1,w:10,h:8,c:"#2a3436",name:"護理站"},
+  {x:32,y:1,w:13,h:8,c:"#2e2c28",name:"院長辦公室"},
+  {x:1,y:10,w:44,h:4,c:"#222d2b",name:"走廊"},
+  {x:1,y:15,w:9,h:14,c:"#243236",name:"浴室"},
+  {x:11,y:15,w:9,h:14,c:"#262a26",name:"倉庫"},
+  {x:21,y:15,w:10,h:14,c:"#26332f",name:"306 病房"},
+  {x:32,y:15,w:13,h:14,c:"#2a2f2c",name:"出口大廳"}
+];
+function zoneAt(tx,ty){
+  for(var i=0;i<zones.length;i++){var z=zones[i];
+    if(tx>=z.x&&tx<z.x+z.w&&ty>=z.y&&ty<z.y+z.h) return z;}
+  return null;
+}
+
+/* furniture: colliders + drawing */
+var furniture=[
+  // 302
+  {t:"bed",x:2,y:2,w:2,h:3},{t:"bedside",x:5,y:2,w:1,h:1},{t:"cabinet",x:8,y:2,w:1,h:1},
+  {t:"locker",x:1,y:7,w:1,h:1},{t:"table",x:7,y:6,w:1,h:1},{t:"iv",x:4,y:2,w:1,h:1},
+  // 304
+  {t:"bed",x:12,y:2,w:2,h:3},{t:"bed",x:17,y:2,w:2,h:3},{t:"bedside",x:15,y:2,w:1,h:1},
+  {t:"desk",x:12,y:7,w:3,h:1},{t:"locker",x:19,y:7,w:1,h:1},{t:"wheelchair",x:18,y:6,w:1,h:1},
+  // nurses
+  {t:"counter",x:22,y:4,w:7,h:1},{t:"desk",x:27,y:2,w:3,h:1},{t:"medcab",x:21,y:2,w:1,h:1},
+  {t:"shelf",x:21,y:6,w:1,h:2},{t:"plant",x:30,y:7,w:1,h:1},
+  // office
+  {t:"desk",x:40,y:2,w:4,h:1},{t:"bookshelf",x:32,y:2,w:1,h:4},{t:"sofa",x:35,y:7,w:3,h:1},
+  {t:"plant",x:44,y:7,w:1,h:1},{t:"cabinet",x:32,y:7,w:1,h:1},
+  // corridor
+  {t:"locker",x:12,y:10,w:1,h:1},{t:"locker",x:29,y:10,w:1,h:1},{t:"locker",x:42,y:10,w:1,h:1},
+  {t:"gurney",x:18,y:12,w:3,h:1},{t:"wheelchair",x:34,y:10,w:1,h:1},{t:"plant",x:2,y:10,w:1,h:1},
+  {t:"vending",x:44,y:10,w:1,h:1},{t:"bench",x:8,y:13,w:3,h:1},
+  // bathroom
+  {t:"stall",x:1,y:16,w:2,h:2},{t:"stall",x:1,y:20,w:2,h:2},{t:"sink",x:8,y:16,w:1,h:1},
+  {t:"sink",x:8,y:18,w:1,h:1},{t:"mirrorcab",x:2,y:15,w:1,h:1},{t:"tub",x:6,y:26,w:3,h:2},
+  // storage
+  {t:"shelf",x:12,y:17,w:6,h:1},{t:"shelf",x:12,y:21,w:6,h:1},{t:"crates",x:17,y:26,w:2,h:2},
+  {t:"locker",x:11,y:27,w:1,h:1},{t:"barrel",x:18,y:16,w:1,h:1},
+  // 306
+  {t:"bed",x:22,y:17,w:2,h:3},{t:"bed",x:27,y:17,w:2,h:3},{t:"desk",x:22,y:27,w:3,h:1},
+  {t:"locker",x:29,y:27,w:1,h:1},{t:"table",x:25,y:22,w:1,h:1},
+  // exit hall
+  {t:"bench",x:35,y:19,w:3,h:1},{t:"bench",x:35,y:24,w:3,h:1},{t:"plant",x:33,y:27,w:1,h:1},
+  {t:"elecbox",x:32,y:16,w:1,h:1},{t:"vending",x:44,y:16,w:1,h:1}
+];
+function furnitureAt(tx,ty){
+  for(var i=0;i<furniture.length;i++){var f=furniture[i];
+    if(tx>=f.x&&tx<f.x+f.w&&ty>=f.y&&ty<f.y+f.h) return f;}
+  return null;
+}
+
+/* doors */
+function makeDoors(){ return [
+  {id:"ward302",x:5,y:9,name:"302 病房門",open:false,locked:true,key:"wardkey"},
+  {id:"ward304",x:15,y:9,name:"304 病房門",open:true,locked:false},
+  {id:"nurses",x:25,y:9,name:"護理站門",open:false,locked:true,key:"code"},
+  {id:"office",x:38,y:9,name:"院長辦公室門",open:false,locked:true,key:"brasskey"},
+  {id:"bath",x:5,y:14,name:"浴室門",open:false,locked:false},
+  {id:"storage",x:15,y:14,name:"倉庫門",open:false,locked:true,key:"storagekey"},
+  {id:"ward306",x:25,y:14,name:"306 病房門",open:true,locked:false},
+  {id:"exithall",x:38,y:14,name:"出口大廳門",open:false,locked:false}
+];}
+var doors=makeDoors();
+function doorAt(tx,ty){
+  for(var i=0;i<doors.length;i++) if(doors[i].x===tx&&doors[i].y===ty) return doors[i];
+  return null;
+}
+function solidTile(tx,ty,forEnemy){
+  if(isWall(tx,ty)) return true;
+  var d=doorAt(tx,ty);
+  if(d&&!d.open){
+    if(forEnemy&&!d.locked) return false; // she opens unlocked doors
+    return true;
+  }
+  if(furnitureAt(tx,ty)) return true;
+  return false;
+}
+
+/* ---------------- state ---------------- */
+var S=null;
+function newState(){
+  doors=makeDoors();
+  return {
+    mode:"intro", // intro | play | keypad | journal | caught | end
+    time:0, caught:0,
+    items:{}, flags:{}, diaries:[],
+    player:{x:5.5,y:5.5,dir:"down",faceX:0,faceY:1,moving:false,run:false,sneak:false,hidden:false,hideSpot:null,stepT:0},
+    enemy:{x:40.5,y:11.5,active:false,state:"patrol",wp:0,path:[],pathT:0,
+           alert:0,lastSeen:null,loseT:0,dir:"left",stepT:0,speedMul:1},
+    checkpoint:{x:5.5,y:5.5,label:"302 病房"},
+    camX:0,camY:0,shake:0,flicker:0,power:false,
+    dlgTimer:0,heartT:0,whisperT:8
+  };
+}
+S=newState();
+
+var ITEM_INFO={
+  screwdriver:{name:"螺絲起子",ico:"✚"},
+  wardkey:{name:"302 鑰匙",ico:"⚷"},
+  flashlight:{name:"手電筒",ico:"☀"},
+  keycard:{name:"出口門禁卡",ico:"▣"},
+  brasskey:{name:"黃銅鑰匙",ico:"⚷"},
+  storagekey:{name:"倉庫鑰匙",ico:"⚷"},
+  fuse:{name:"保險絲",ico:"ϟ"}
+};
+var DIARIES={
+  d1:{title:"日記殘頁（一）・302 病房",text:"「第七天。門又從外面鎖上了。護士說這是為了我的安全，可是我聽見她在走廊拖著腳走，一整夜都沒有停。通風口後面好像有東西，是上一個病人藏的嗎？」"},
+  d2:{title:"日記殘頁（二）・304 病房",text:"「她每天 07:14 準時巡房，一秒都不差。護理站的密碼鎖也是那個時間——她說，那是她最喜歡的時間。我不敢問為什麼。」"},
+  d3:{title:"日記殘頁（三）・護理站",text:"「院長把倉庫鑰匙收走了，說保險絲被偷了太多次。出口的電子鎖沒有電就打不開，我們被困在這裡，像標本一樣。」"},
+  d4:{title:"日記殘頁（四）・院長辦公室",text:"「火災那晚，07:14。警報沒有響。她還在巡房，一間一間敲門，說『吃藥時間到了』。我們……我們沒有人去拉她出來。」"},
+  d5:{title:"日記殘頁（五）・306 病房",text:"「如果你看到這頁，代表你還活著。不要跑，腳步聲會引她過來。躲進鐵櫃，屏住呼吸。出口在東邊大廳，願你比我們幸運。」"}
+};
+
+/* ---------------- audio (synth) ---------------- */
+var AC=null, masterGain=null, soundOn=true, ambientNodes=null;
+function initAudio(){
+  if(AC) { if(AC.state==="suspended") AC.resume(); return; }
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    masterGain=AC.createGain(); masterGain.gain.value=0.9; masterGain.connect(AC.destination);
+    // ambient hum + air noise
+    var hum=AC.createOscillator(); hum.type="sine"; hum.frequency.value=52;
+    var humG=AC.createGain(); humG.gain.value=0.028;
+    hum.connect(humG); humG.connect(masterGain); hum.start();
+    var len=AC.sampleRate*2, buf=AC.createBuffer(1,len,AC.sampleRate), d=buf.getChannelData(0);
+    for(var i=0;i<len;i++) d[i]=(Math.random()*2-1)*0.5;
+    var noise=AC.createBufferSource(); noise.buffer=buf; noise.loop=true;
+    var filt=AC.createBiquadFilter(); filt.type="lowpass"; filt.frequency.value=320;
+    var nG=AC.createGain(); nG.gain.value=0.016;
+    noise.connect(filt); filt.connect(nG); nG.connect(masterGain); noise.start();
+    ambientNodes={hum:hum};
+  }catch(e){ AC=null; }
+}
+function tone(freq,dur,type,vol,slideTo){
+  if(!AC||!soundOn) return;
+  var o=AC.createOscillator(), g=AC.createGain(), t=AC.currentTime;
+  o.type=type||"sine"; o.frequency.setValueAtTime(freq,t);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);
+  g.gain.setValueAtTime(vol||0.12,t);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g); g.connect(masterGain); o.start(t); o.stop(t+dur+0.02);
+}
+function noiseBurst(dur,vol,freq){
+  if(!AC||!soundOn) return;
+  var len=Math.floor(AC.sampleRate*dur), buf=AC.createBuffer(1,len,AC.sampleRate), d=buf.getChannelData(0);
+  for(var i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+  var src=AC.createBufferSource(); src.buffer=buf;
+  var f=AC.createBiquadFilter(); f.type="bandpass"; f.frequency.value=freq||700; f.Q.value=0.8;
+  var g=AC.createGain(); g.gain.value=vol||0.1;
+  src.connect(f); f.connect(g); g.connect(masterGain); src.start();
+}
+var sfx={
+  step:function(run){ noiseBurst(0.07,run?0.075:0.04,run?520:420); },
+  pickup:function(){ tone(660,0.14,"triangle",0.12); setTimeout(function(){tone(990,0.2,"triangle",0.12);},90); },
+  unlock:function(){ noiseBurst(0.06,0.1,1800); setTimeout(function(){tone(340,0.12,"square",0.06);},80); },
+  locked:function(){ tone(120,0.16,"square",0.09); setTimeout(function(){tone(105,0.18,"square",0.09);},130); },
+  door:function(){ tone(180,0.5,"sawtooth",0.035,90); noiseBurst(0.3,0.03,300); },
+  locker:function(){ noiseBurst(0.18,0.1,900); tone(220,0.3,"triangle",0.06,140); },
+  beep:function(){ tone(880,0.09,"square",0.06); },
+  denied:function(){ tone(220,0.25,"square",0.09); setTimeout(function(){tone(185,0.3,"square",0.09);},160); },
+  heart:function(){ tone(58,0.16,"sine",0.5,40); setTimeout(function(){tone(52,0.13,"sine",0.35,38);},170); },
+  sting:function(){ tone(1175,0.7,"sawtooth",0.14,180); tone(1244,0.7,"sawtooth",0.12,170); noiseBurst(0.6,0.16,2400); },
+  power:function(){ tone(90,0.8,"sawtooth",0.08,240); setTimeout(function(){tone(523,0.3,"triangle",0.1);},350); },
+  whisper:function(){ noiseBurst(0.9,0.028,1500); setTimeout(function(){noiseBurst(0.7,0.022,1900);},260); },
+  page:function(){ noiseBurst(0.22,0.07,2600); }
+};
+
+/* ---------------- dialogue / HUD ---------------- */
+var el=function(id){return document.getElementById(id);};
+var dlgFull="", dlgShown=0, dlgTypeT=null;
+function say(who,text,danger){
+  var w=el("dlgWho"); w.textContent=who;
+  w.className="who"+(danger?" danger":"");
+  dlgFull=text; dlgShown=0;
+  if(dlgTypeT) clearInterval(dlgTypeT);
+  el("dlgBody").textContent="";
+  dlgTypeT=setInterval(function(){
+    dlgShown=Math.min(dlgFull.length,dlgShown+2);
+    el("dlgBody").textContent=dlgFull.slice(0,dlgShown);
+    if(dlgShown>=dlgFull.length){ clearInterval(dlgTypeT); dlgTypeT=null; }
+  },18);
+}
+el("dialogue").addEventListener("click",function(){
+  if(dlgTypeT){ clearInterval(dlgTypeT); dlgTypeT=null; el("dlgBody").textContent=dlgFull; }
+});
+function fmtTime(sec){
+  var m=Math.floor(sec/60), s=Math.floor(sec%60);
+  return (m<10?"0":"")+m+":"+(s<10?"0":"")+s;
+}
+function objective(){
+  var f=S.flags, it=S.items;
+  if(S.mode==="end") return "你逃出去了。";
+  if(!it.screwdriver) return "搜查 <b>302 病房</b>，找能開門的工具或線索。";
+  if(!it.wardkey) return "用螺絲起子打開病房裡的<b>通風口</b>。";
+  if(!f.leftWard) return "用鑰匙打開病房門——<b>小心走廊的巡邏聲</b>。";
+  if(!it.flashlight) return "去隔壁 <b>304 病房</b>找照明工具，順便找護理站的線索。";
+  if(!f.codeKnown) return "找<b>護理站密碼</b>的線索（日記、時鐘、月曆……）。";
+  if(!it.keycard) return "輸入密碼進<b>護理站</b>，拿出口門禁卡。";
+  if(!it.brasskey) return "倉庫鑰匙在院長辦公室。先找<b>黃銅鑰匙</b>——浴室的鏡櫃看看。";
+  if(!it.storagekey) return "進<b>院長辦公室</b>，拿倉庫鑰匙。";
+  if(!it.fuse) return "去<b>倉庫</b>找保險絲（裡面很暗，用手電筒）。";
+  if(!S.power) return "把保險絲裝進出口大廳的<b>配電箱</b>。";
+  return "用門禁卡打開<b>東邊出口</b>——快逃！";
+}
+function refreshHUD(){
+  el("objectiveText").innerHTML=objective();
+  el("statDiary").textContent=S.diaries.length+" / 5";
+  el("statCaught").textContent=S.caught;
+  el("statCaught").className="v"+(S.caught>0?" warn":"");
+  var inv=el("inventory");
+  inv.innerHTML='<span class="label">隨身物品</span>';
+  var keys=Object.keys(S.items).filter(function(k){return S.items[k];});
+  if(!keys.length){
+    var e=document.createElement("span"); e.className="item empty"; e.textContent="空無一物";
+    inv.appendChild(e);
+  }
+  keys.forEach(function(k){
+    var s=document.createElement("span"); s.className="item";
+    s.innerHTML='<span class="ico">'+ITEM_INFO[k].ico+'</span>'+ITEM_INFO[k].name;
+    inv.appendChild(s);
+  });
+}
+function giveItem(k){
+  S.items[k]=true; sfx.pickup(); refreshHUD();
+}
+function giveDiary(id){
+  if(S.diaries.indexOf(id)>=0) return false;
+  S.diaries.push(id); sfx.page(); refreshHUD(); return true;
+}
+
+/* ---------------- interactables ---------------- */
+function interactables(){
+  var list=[], f=S.flags, it=S.items;
+  function add(id,x,y,label){ list.push({id:id,x:x+0.5,y:y+0.5,label:label}); }
+  // 302
+  if(!f.d1) add("d1",3,3,"搜查病床");
+  else add("bed302",3,3,"病床");
+  if(!it.screwdriver) add("screwdriver",8,2,"搜查床邊櫃");
+  add("wristband",5,2,"床頭櫃");
+  add("vent",8,8,it.wardkey?"通風口":"通風口（螺絲鎖著）");
+  // 304
+  if(!it.flashlight) add("flashlight",15,2,"搜查床頭櫃");
+  if(!f.d2) add("d2",13,7,"搜查書桌");
+  add("calendar",15,1,"牆上的月曆");
+  add("bed304",13,3,"病床");
+  // corridor
+  add("clock",20,9,"牆上的時鐘");
+  add("poster",32,9,"褪色的海報");
+  add("vending",44,10,"自動販賣機");
+  // nurses
+  if(!it.keycard) add("keycard",28,2,"搜查護理站抽屜");
+  if(!f.d3) add("d3",22,6,"搜查藥品架");
+  add("monitor",29,2,"心電圖監視器");
+  // office
+  if(!it.storagekey) add("storagekey",42,2,"搜查院長辦公桌");
+  if(!f.d4) add("d4",32,4,"搜查書櫃");
+  add("photo",38,1,"牆上的合照");
+  // bathroom
+  if(!it.brasskey) add("brasskey",2,15,"打開鏡櫃");
+  add("mirror",8,16,"洗手台鏡子");
+  add("tub",7,26,"浴缸");
+  // storage
+  if(!it.fuse) add("fuse",17,26,"搜查木箱");
+  add("shelfNote",14,17,"貨架");
+  // 306
+  if(!f.d5) add("d5",23,18,"搜查病床");
+  add("drawing",25,22,"小桌上的塗鴉");
+  // exit hall
+  add("elecbox",32,16,S.power?"配電箱（已通電）":"配電箱");
+  add("exitdoor",44,21,"出口電子門");
+  // lockers (hide)
+  furniture.forEach(function(fu){
+    if(fu.t==="locker") add("locker",fu.x,fu.y,S.player.hidden?"離開櫃子":"躲進鐵櫃");
+  });
+  // doors
+  doors.forEach(function(d){
+    add("door:"+d.id,d.x,d.y,(d.open?"關上":"打開")+d.name+(d.locked?"（鎖著）":""));
+  });
+  return list;
+}
+function nearestInteract(){
+  var p=S.player, best=null, bd=1.75;
+  interactables().forEach(function(o){
+    var dx=o.x-p.x, dy=o.y-p.y, d=Math.sqrt(dx*dx+dy*dy);
+    if(d<bd){ bd=d; best=o; }
+  });
+  return best;
+}
+
+function interact(){
+  if(S.mode!=="play") return;
+  var p=S.player;
+  if(p.hidden){ leaveLocker(); return; }
+  var o=nearestInteract();
+  if(!o) return;
+  var f=S.flags, it=S.items;
+  switch(o.id){
+    case "d1":
+      f.d1=true; giveDiary("d1");
+      say("日記殘頁",DIARIES.d1.text); refreshHUD(); break;
+    case "bed302":
+      say("旁白","床單上有乾掉的深色污漬，形狀像一個人躺了很久很久。"); break;
+    case "wristband":
+      say("旁白","床頭卡寫著你的名字，入院日期是……三十年前。診斷欄只有兩個字：「觀察」。"); break;
+    case "screwdriver":
+      giveItem("screwdriver");
+      say("獲得物品","找到【螺絲起子】。櫃子深處還有一張用藥單，藥名全被黑筆塗掉了。"); break;
+    case "vent":
+      if(it.wardkey){ say("旁白","通風口裡只剩灰塵和一隻死掉的蟑螂。"); }
+      else if(it.screwdriver){
+        giveItem("wardkey"); sfx.unlock();
+        say("獲得物品","卸下通風口的螺絲——裡面藏著一把【302 鑰匙】，還有一行刻字：「她巡房時，不要出聲。」");
+      } else say("旁白","通風口被四顆螺絲鎖著，徒手打不開。需要工具。");
+      break;
+    case "flashlight":
+      giveItem("flashlight");
+      say("獲得物品","找到【手電筒】。按下開關，光束在灰塵裡切出一條路。還好，電池還有電。"); break;
+    case "d2":
+      f.d2=true; f.codeKnown=true; giveDiary("d2");
+      say("日記殘頁",DIARIES.d2.text+"（護理站密碼：0714）"); refreshHUD(); break;
+    case "calendar":
+      f.codeKnown=f.codeKnown||false;
+      say("旁白","月曆停在火災那個月。每一天都被紅筆圈起來，只有一天畫了叉——上面寫著小字：「07:14 巡房」。");
+      if(!f.codeKnown){ /* hint only */ }
+      break;
+    case "bed304":
+      say("旁白","枕頭下壓著一本翻爛的雜誌，日期是三十年前。旁邊的點滴架還掛著半袋發黑的液體。"); break;
+    case "clock":
+      say("旁白","走廊的時鐘停在 07:14，秒針卡在原地微微顫動，像還想往前走。");
+      if(it.flashlight&&!f.codeKnown){ f.codeKnown=true; refreshHUD(); }
+      break;
+    case "poster":
+      say("旁白","海報上寫著：「微笑服務，視病猶親。」照片裡的護士們笑得很開心，其中一張臉被指甲刮花了。"); break;
+    case "vending":
+      say("旁白","販賣機裡的飲料罐整齊排列，保存期限過了三十年。投幣口塞著一枚生鏽的硬幣，拿不出來。"); break;
+    case "keycard":
+      giveItem("keycard");
+      say("獲得物品","抽屜深處找到【出口門禁卡】。卡片背面貼著便條：「東大廳出口，沒有電也開不了。」");
+      S.checkpoint={x:25.5,y:5.5,label:"護理站"};
+      break;
+    case "d3":
+      f.d3=true; giveDiary("d3");
+      say("日記殘頁",DIARIES.d3.text); refreshHUD(); break;
+    case "monitor":
+      say("旁白","監視器的螢幕偶爾閃一下，畫出一條平坦的直線。嗶——的聲音好像還留在空氣裡。"); break;
+    case "storagekey":
+      giveItem("storagekey");
+      say("獲得物品","辦公桌抽屜裡找到【倉庫鑰匙】，和一疊沒寄出的道歉信。收件人全是病人家屬。");
+      S.checkpoint={x:38.5,y:5.5,label:"院長辦公室"};
+      break;
+    case "d4":
+      f.d4=true; giveDiary("d4");
+      say("日記殘頁",DIARIES.d4.text); refreshHUD(); break;
+    case "photo":
+      say("旁白","開院合照。站在正中央的護士長笑得很溫柔——就是走廊上那個身影的臉，只是年輕了三十歲。"); break;
+    case "brasskey":
+      giveItem("brasskey");
+      say("獲得物品","鏡櫃裡除了過期的藥瓶，還有一把【黃銅鑰匙】，標籤寫著「院長室」。誰會把鑰匙藏在浴室？");
+      break;
+    case "mirror":
+      say("旁白","鏡子裂成蛛網。裂縫裡的你臉色慘白——等一下，你身後是不是站著什麼？回頭，什麼都沒有。"); sfx.whisper(); break;
+    case "tub":
+      say("旁白","浴缸裡積著黑水，水面浮著一隻橡皮鴨。它緩緩轉過來，正面對著你。你決定不要再看它。"); break;
+    case "fuse":
+      if(!it.flashlight){
+        say("旁白","倉庫裡伸手不見五指，木箱的縫隙什麼都摸不到。需要照明工具。"); break;
+      }
+      giveItem("fuse");
+      say("獲得物品","木箱底層找到【保險絲】，用報紙包著，保存得很好。報紙頭條：「醫院火災，護士長殉職」。");
+      S.checkpoint={x:15.5,y:24.5,label:"倉庫"};
+      break;
+    case "shelfNote":
+      say("旁白","貨架上是成箱的繃帶和生理食鹽水，標籤的日期停在火災那一年。"); break;
+    case "d5":
+      f.d5=true; giveDiary("d5");
+      say("日記殘頁",DIARIES.d5.text); refreshHUD(); break;
+    case "drawing":
+      say("旁白","兒童塗鴉：一個高高瘦瘦的護士牽著很多小朋友，走向一扇紅色的門。畫紙背面寫著「謝謝護士阿姨」。"); break;
+    case "elecbox":
+      if(S.power){ say("旁白","配電箱嗡嗡作響，出口的電子鎖已經通電。"); }
+      else if(it.fuse){
+        S.power=true; S.shake=0.5; S.flicker=1.2; sfx.power();
+        S.enemy.speedMul=1.22; S.enemy.state="chase";
+        S.enemy.lastSeen={x:S.player.x,y:S.player.y};
+        say("她","（整棟醫院的燈閃了起來。遠處傳來尖叫——「吃藥時間到了——！」她加速了，快逃！）",true);
+        refreshHUD();
+      } else say("旁白","配電箱的保險絲燒毀了，缺一顆新的。沒有電，出口電子門打不開。");
+      break;
+    case "exitdoor":
+      if(!S.power){ sfx.locked(); say("旁白","出口電子門死氣沉沉，讀卡機沒有燈。先恢復供電。"); }
+      else if(!it.keycard){ sfx.locked(); say("旁白","讀卡機亮著紅燈。需要出口門禁卡。"); }
+      else escape();
+      break;
+    case "locker":
+      enterLocker(o); break;
+    default:
+      if(o.id.indexOf("door:")===0) useDoor(o.id.slice(5));
+  }
+}
+function useDoor(id){
+  var d=null;
+  doors.forEach(function(x){ if(x.id===id) d=x; });
+  if(!d) return;
+  if(d.open){ d.open=false; sfx.door(); say("旁白","你輕輕把"+d.name+"關上。"); return; }
+  if(d.locked){
+    if(d.key==="code"){ openKeypad(); return; }
+    if(S.items[d.key]){
+      d.locked=false; d.open=true; sfx.unlock(); sfx.door();
+      say("旁白","鑰匙轉動，"+d.name+"開了。");
+      if(id==="ward302"&&!S.flags.leftWard){
+        S.flags.leftWard=true; S.enemy.active=true;
+        setTimeout(function(){
+          if(S.mode==="play") say("她","（走廊盡頭，拖著腳步的聲音開始移動。她開始巡房了。躲進鐵櫃，或關門擋住她的視線。）",true);
+        },1600);
+      }
+      refreshHUD();
+    } else {
+      sfx.locked();
+      var hint={wardkey:"需要 302 的鑰匙。病房裡一定藏著什麼。",
+                brasskey:"黃銅鎖孔。鑰匙不在這裡——想想誰會藏鑰匙、藏在哪。",
+                storagekey:"需要倉庫鑰匙。日記說，院長把它收走了。"}[d.key]||"鎖著。";
+      say("旁白",d.name+"鎖著。"+hint);
+    }
+    return;
+  }
+  d.open=true; sfx.door();
+}
+function enterLocker(o){
+  var p=S.player;
+  p.hidden=true; p.hideSpot={x:p.x,y:p.y};
+  p.x=o.x; p.y=o.y+0.15;
+  sfx.locker();
+  el("hiddenTag").className="hidden-tag show";
+  say("旁白","你擠進鐵櫃，屏住呼吸。櫃門縫隙外，世界只剩一條細線。");
+}
+function leaveLocker(){
+  var p=S.player;
+  p.hidden=false;
+  if(p.hideSpot){ p.x=p.hideSpot.x; p.y=p.hideSpot.y; }
+  sfx.locker();
+  el("hiddenTag").className="hidden-tag";
+}
+function escape(){
+  S.mode="end"; sfx.unlock(); sfx.power();
+  el("endTime").textContent=fmtTime(S.time);
+  el("endDiary").textContent=S.diaries.length+" / 5";
+  el("endCaught").textContent=S.caught;
+  var rank;
+  if(S.diaries.length===5&&S.caught===0) rank="結局評價：S — 你帶走了所有人的故事";
+  else if(S.diaries.length>=4) rank="結局評價：A — 真相幾乎完整";
+  else if(S.diaries.length>=2) rank="結局評價：B — 你活著，但謎團還在";
+  else rank="結局評價：C — 逃出生天，其餘的就讓它埋著吧";
+  el("endRank").textContent=rank;
+  el("ovEnd").className="overlay show";
+  refreshHUD();
+}
+function caught(){
+  if(S.mode!=="play") return;
+  S.mode="caught"; S.caught++; S.shake=0.9;
+  sfx.sting(); refreshHUD();
+  el("dangerFrame").className="danger-frame on";
+  setTimeout(function(){
+    el("ovCaught").className="overlay show";
+    el("dangerFrame").className="danger-frame";
+  },650);
+}
+el("btnCaughtOk").addEventListener("click",function(){
+  el("ovCaught").className="overlay";
+  var p=S.player, e=S.enemy;
+  p.x=S.checkpoint.x; p.y=S.checkpoint.y; p.hidden=false;
+  el("hiddenTag").className="hidden-tag";
+  e.x=42.5; e.y=11.5; e.state="patrol"; e.alert=0; e.path=[]; e.lastSeen=null;
+  S.mode="play";
+  say("旁白","你在"+S.checkpoint.label+"醒來，腳踝上多了一圈淤青。她還在巡房——這次小心一點。");
+});
+
+/* ---------------- keypad ---------------- */
+var keypadVal="";
+function openKeypad(){
+  S.mode="keypad"; keypadVal="";
+  el("keypadMsg").textContent="";
+  renderKeypad();
+  el("ovKeypad").className="overlay show";
+}
+function renderKeypad(){
+  var s=keypadVal;
+  while(s.length<4) s+="_";
+  el("keypadDisplay").textContent=s;
+}
+(function buildKeypad(){
+  var kp=el("keypad");
+  ["1","2","3","4","5","6","7","8","9","清除","0","⌫"].forEach(function(k){
+    var b=document.createElement("button");
+    b.type="button"; b.textContent=k;
+    if(k.length>1||k==="⌫") b.className="fn";
+    b.addEventListener("click",function(){
+      initAudio();
+      if(k==="清除") keypadVal="";
+      else if(k==="⌫") keypadVal=keypadVal.slice(0,-1);
+      else if(keypadVal.length<4){ keypadVal+=k; sfx.beep(); }
+      renderKeypad();
+      if(keypadVal.length===4){
+        if(keypadVal==="0714"){
+          var d=doors.filter(function(x){return x.id==="nurses";})[0];
+          d.locked=false; d.open=true;
+          el("keypadMsg").style.color="#9fd8b4";
+          el("keypadMsg").textContent="嗶——密碼正確。";
+          sfx.unlock(); sfx.door();
+          setTimeout(function(){
+            el("ovKeypad").className="overlay"; S.mode="play";
+            say("旁白","護理站的門開了。裡面有淡淡的藥味，和一股……甜甜的腐味。");
+            refreshHUD();
+          },650);
+        } else {
+          el("keypadMsg").style.color="#ff8a8e";
+          el("keypadMsg").textContent="嗶嗶——密碼錯誤。走廊的腳步聲停了一下。";
+          sfx.denied();
+          if(S.enemy.active){ S.enemy.state="investigate"; S.enemy.lastSeen={x:25.5,y:10.5}; S.enemy.path=[]; }
+          keypadVal=""; setTimeout(renderKeypad,450);
+        }
+      }
+    });
+    kp.appendChild(b);
+  });
+})();
+el("btnKeypadClose").addEventListener("click",function(){
+  el("ovKeypad").className="overlay"; S.mode="play";
+});
+
+/* ---------------- journal ---------------- */
+function openJournal(){
+  if(S.mode!=="play") return;
+  S.mode="journal";
+  var list=el("journalList"); list.innerHTML="";
+  if(!S.diaries.length&&!S.flags.codeKnown){
+    list.innerHTML='<p class="journal-empty">還沒有找到任何線索。搜查病床、書桌和櫃子，拼湊這間醫院發生過的事。</p>';
+  }
+  S.diaries.forEach(function(id){
+    var div=document.createElement("div"); div.className="journal-entry";
+    div.innerHTML="<h3></h3><p></p>";
+    div.querySelector("h3").textContent=DIARIES[id].title;
+    div.querySelector("p").textContent=DIARIES[id].text;
+    list.appendChild(div);
+  });
+  if(S.flags.codeKnown){
+    var div=document.createElement("div"); div.className="journal-entry";
+    div.innerHTML="<h3>護理站密碼</h3><p>07:14——她每天巡房的時間，也是護理站密碼鎖的密碼。</p>";
+    list.appendChild(div);
+  }
+  el("ovJournal").className="overlay show";
+}
+el("btnJournal").addEventListener("click",function(){ initAudio(); openJournal(); });
+el("btnJournalClose").addEventListener("click",function(){
+  el("ovJournal").className="overlay"; if(S.mode==="journal") S.mode="play";
+});
+
+/* ---------------- input ---------------- */
+var keys={}, joyVec={x:0,y:0}, touchRun=false, touchSneak=false;
+window.addEventListener("keydown",function(ev){
+  var k=ev.key.toLowerCase();
+  if(["arrowup","arrowdown","arrowleft","arrowright"," "].indexOf(k)>=0) ev.preventDefault();
+  if(ev.repeat) return;
+  keys[k]=true;
+  if(S.mode==="play"){
+    if(k==="e"||k===" "||k==="enter") interact();
+    if(k==="j"||k==="tab"){ ev.preventDefault(); openJournal(); }
+  } else if(S.mode==="journal"&&(k==="j"||k==="escape"||k==="e")){
+    el("ovJournal").className="overlay"; S.mode="play";
+  } else if(S.mode==="keypad"&&k==="escape"){
+    el("ovKeypad").className="overlay"; S.mode="play";
+  }
+});
+window.addEventListener("keyup",function(ev){ keys[ev.key.toLowerCase()]=false; });
+
+/* joystick */
+(function(){
+  var joy=el("joy"), nub=el("joyNub"), activeId=null;
+  function setNub(dx,dy){ nub.style.transform="translate(calc(-50% + "+dx+"px), calc(-50% + "+dy+"px))"; }
+  function handle(ev){
+    var r=joy.getBoundingClientRect();
+    var cx=r.left+r.width/2, cy=r.top+r.height/2;
+    var dx=ev.clientX-cx, dy=ev.clientY-cy;
+    var d=Math.sqrt(dx*dx+dy*dy), max=r.width/2-8;
+    if(d>max){ dx*=max/d; dy*=max/d; d=max; }
+    setNub(dx,dy);
+    joyVec.x=dx/max; joyVec.y=dy/max;
+    if(Math.abs(joyVec.x)<0.18) joyVec.x=0;
+    if(Math.abs(joyVec.y)<0.18) joyVec.y=0;
+  }
+  joy.addEventListener("pointerdown",function(ev){
+    activeId=ev.pointerId; joy.setPointerCapture(activeId); initAudio(); handle(ev);
+  });
+  joy.addEventListener("pointermove",function(ev){ if(ev.pointerId===activeId) handle(ev); });
+  function end(ev){
+    if(ev.pointerId!==activeId) return;
+    activeId=null; joyVec.x=0; joyVec.y=0; setNub(0,0);
+  }
+  joy.addEventListener("pointerup",end);
+  joy.addEventListener("pointercancel",end);
+})();
+el("btnAct").addEventListener("click",function(){ initAudio(); interact(); });
+el("btnRun").addEventListener("click",function(){
+  touchRun=!touchRun; if(touchRun) touchSneak=false;
+  el("btnRun").className=touchRun?"toggled":"";
+  el("btnSneak").className=touchSneak?"toggled":"";
+});
+el("btnSneak").addEventListener("click",function(){
+  touchSneak=!touchSneak; if(touchSneak) touchRun=false;
+  el("btnSneak").className=touchSneak?"toggled":"";
+  el("btnRun").className=touchRun?"toggled":"";
+});
+el("btnSound").addEventListener("click",function(){
+  soundOn=!soundOn;
+  el("btnSound").textContent="聲音："+(soundOn?"開":"關");
+  if(masterGain) masterGain.gain.value=soundOn?0.9:0;
+});
+function startGame(){
+  initAudio();
+  var keepSound=soundOn;
+  S=newState(); S.mode="play"; soundOn=keepSound;
+  el("ovIntro").className="overlay";
+  el("ovEnd").className="overlay";
+  el("hiddenTag").className="hidden-tag";
+  refreshHUD();
+  say("旁白","頭好痛……這是哪裡？消毒水的味道，還有鐵鏽味。門鎖著——先搜查這間病房。");
+}
+el("btnStart").addEventListener("click",startGame);
+el("btnAgain").addEventListener("click",startGame);
+el("btnRestart").addEventListener("click",function(){
+  el("ovCaught").className="overlay";
+  el("ovKeypad").className="overlay";
+  el("ovJournal").className="overlay";
+  startGame();
+});
+
+/* ---------------- movement & collision ---------------- */
+function collides(x,y,r,forEnemy){
+  var x0=Math.floor(x-r), x1=Math.floor(x+r), y0=Math.floor(y-r), y1=Math.floor(y+r);
+  for(var ty=y0;ty<=y1;ty++)for(var tx=x0;tx<=x1;tx++){
+    if(solidTile(tx,ty,forEnemy)){
+      var nx=Math.max(tx,Math.min(x,tx+1)), ny=Math.max(ty,Math.min(y,ty+1));
+      var dx=x-nx, dy=y-ny;
+      if(dx*dx+dy*dy<r*r) return true;
+    }
+  }
+  return false;
+}
+function moveEntity(e,dx,dy,forEnemy){
+  var r=0.3;
+  if(!collides(e.x+dx,e.y,r,forEnemy)) e.x+=dx;
+  if(!collides(e.x,e.y+dy,r,forEnemy)) e.y+=dy;
+}
+function lineOfSight(x0,y0,x1,y1){
+  var dist=Math.sqrt((x1-x0)*(x1-x0)+(y1-y0)*(y1-y0));
+  var steps=Math.max(1,Math.ceil(dist/0.12));
+  for(var i=1;i<steps;i++){
+    var t=i/steps, x=x0+(x1-x0)*t, y=y0+(y1-y0)*t;
+    var tx=Math.floor(x), ty=Math.floor(y);
+    if(isWall(tx,ty)) return false;
+    var d=doorAt(tx,ty);
+    if(d&&!d.open) return false;
+  }
+  return true;
+}
+/* BFS pathfinding for the nurse */
+function findPath(sx,sy,tx,ty){
+  sx=Math.floor(sx); sy=Math.floor(sy); tx=Math.floor(tx); ty=Math.floor(ty);
+  if(sx===tx&&sy===ty) return [];
+  if(solidTile(tx,ty,true)){
+    // find nearest free neighbour of target
+    var found=null;
+    [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]].forEach(function(o){
+      if(!found&&!solidTile(tx+o[0],ty+o[1],true)) found=[tx+o[0],ty+o[1]];
+    });
+    if(!found) return [];
+    tx=found[0]; ty=found[1];
+  }
+  var prev={}, q=[[sx,sy]], seen={}; seen[sx+","+sy]=true;
+  var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+  while(q.length){
+    var cur=q.shift();
+    if(cur[0]===tx&&cur[1]===ty) break;
+    for(var i=0;i<4;i++){
+      var nx=cur[0]+dirs[i][0], ny=cur[1]+dirs[i][1], key=nx+","+ny;
+      if(seen[key]||solidTile(nx,ny,true)) continue;
+      seen[key]=true; prev[key]=cur; q.push([nx,ny]);
+    }
+  }
+  if(!seen[tx+","+ty]) return [];
+  var path=[], node=[tx,ty];
+  while(node&&!(node[0]===sx&&node[1]===sy)){
+    path.unshift({x:node[0]+0.5,y:node[1]+0.5});
+    node=prev[node[0]+","+node[1]];
+  }
+  return path;
+}
+
+/* ---------------- update ---------------- */
+var PATROL=[{x:42.5,y:11.5},{x:25.5,y:12.5},{x:3.5,y:11.5},{x:14.5,y:12.5},{x:33.5,y:11.5}];
+function update(dt){
+  if(S.mode!=="play") return;
+  S.time+=dt;
+  el("statTime").textContent=fmtTime(S.time);
+  if(S.shake>0) S.shake=Math.max(0,S.shake-dt);
+  if(S.flicker>0) S.flicker=Math.max(0,S.flicker-dt);
+  var p=S.player, e=S.enemy;
+
+  /* player movement */
+  var mx=0,my=0;
+  if(keys["a"]||keys["arrowleft"]) mx-=1;
+  if(keys["d"]||keys["arrowright"]) mx+=1;
+  if(keys["w"]||keys["arrowup"]) my-=1;
+  if(keys["s"]||keys["arrowdown"]) my+=1;
+  mx+=joyVec.x; my+=joyVec.y;
+  var ml=Math.sqrt(mx*mx+my*my);
+  if(ml>1){ mx/=ml; my/=ml; ml=1; }
+  p.run=!!(keys["shift"]||touchRun)&&!p.hidden;
+  p.sneak=!!(keys["c"]||touchSneak)&&!p.hidden;
+  var speed=p.sneak?1.35:(p.run?4.1:2.55);
+  p.moving=ml>0.08&&!p.hidden;
+  if(p.moving){
+    moveEntity(p,mx*speed*dt,my*speed*dt,false);
+    if(Math.abs(mx)>Math.abs(my)){ p.dir=mx>0?"right":"left"; p.faceX=mx>0?1:-1; p.faceY=0; }
+    else { p.dir=my>0?"down":"up"; p.faceY=my>0?1:-1; p.faceX=0; }
+    p.stepT-=dt*(p.run?1.7:1);
+    if(p.stepT<=0){ p.stepT=0.34; if(!p.sneak) sfx.step(p.run); }
+  }
+
+  /* enemy */
+  if(e.active){
+    var dx=p.x-e.x, dy=p.y-e.y, dist=Math.sqrt(dx*dx+dy*dy);
+    var los=!p.hidden&&lineOfSight(e.x,e.y,p.x,p.y);
+    // facing cone
+    var eFace={left:[-1,0],right:[1,0],up:[0,-1],down:[0,1]}[e.dir];
+    var dot=dist>0?(dx/dist)*eFace[0]+(dy/dist)*eFace[1]:1;
+    var sees=los&&dist<7.5&&(dot>0.15||dist<1.8);
+    if(sees&&e.state!=="chase"){
+      var rate=(1.5-dist/7.5)*(p.sneak?0.45:1)*(p.run?1.5:1);
+      e.alert=Math.min(1,e.alert+rate*dt*0.85);
+      if(e.alert>=1){
+        e.state="chase"; e.loseT=0; sfx.sting();
+        say("她","「找到你了——吃藥時間到了！」",true);
+      }
+    } else if(e.state!=="chase"){
+      e.alert=Math.max(0,e.alert-dt*0.35);
+    }
+    // hearing running footsteps
+    if(p.moving&&p.run&&!p.hidden&&dist<5.5&&e.state!=="chase"){
+      e.state="investigate"; e.lastSeen={x:p.x,y:p.y}; e.path=[];
+    }
+    if(e.state==="chase"){
+      e.alert=1;
+      if(los&&!p.hidden){ e.lastSeen={x:p.x,y:p.y}; e.loseT=0; }
+      else {
+        e.loseT+=dt;
+        if(e.loseT>4.5){ e.state="investigate"; e.alert=0.4; }
+      }
+      if(dist<0.62&&!p.hidden){ caught(); return; }
+    }
+    // choose target
+    var target=null, eSpeed=1.55;
+    if(e.state==="patrol"){
+      target=PATROL[e.wp];
+      if(Math.abs(e.x-target.x)<0.4&&Math.abs(e.y-target.y)<0.4){
+        e.wp=(e.wp+1)%PATROL.length; target=PATROL[e.wp]; e.path=[];
+      }
+      eSpeed=1.5;
+    } else if(e.state==="investigate"){
+      target=e.lastSeen; eSpeed=2.15;
+      if(!target||(Math.abs(e.x-target.x)<0.5&&Math.abs(e.y-target.y)<0.5)){
+        e.state="patrol"; e.path=[]; e.alert=Math.max(0,e.alert-0.3);
+      }
+    } else if(e.state==="chase"){
+      target=e.lastSeen||{x:p.x,y:p.y}; eSpeed=3.35*e.speedMul;
+    }
+    if(target){
+      e.pathT-=dt;
+      if(e.pathT<=0||!e.path.length){
+        e.path=findPath(e.x,e.y,target.x,target.y);
+        e.pathT=e.state==="chase"?0.35:0.8;
+      }
+      if(e.path.length){
+        var node=e.path[0];
+        var ndx=node.x-e.x, ndy=node.y-e.y, nd=Math.sqrt(ndx*ndx+ndy*ndy);
+        if(nd<0.12) e.path.shift();
+        else {
+          var vx=ndx/nd*eSpeed*dt, vy=ndy/nd*eSpeed*dt;
+          moveEntity(e,vx,vy,true);
+          if(Math.abs(ndx)>Math.abs(ndy)) e.dir=ndx>0?"right":"left";
+          else e.dir=ndy>0?"down":"up";
+          e.stepT-=dt;
+          if(e.stepT<=0){ e.stepT=0.42; if(dist<8) noiseBurst(0.09,Math.max(0.01,0.09-dist*0.01),260); }
+          // open unlocked doors she passes
+          var d=doorAt(Math.floor(e.x),Math.floor(e.y));
+          if(d&&!d.open&&!d.locked){ d.open=true; sfx.door(); }
+        }
+      }
+    }
+    // heartbeat + whisper ambience
+    S.heartT-=dt;
+    if(dist<7&&S.heartT<=0){
+      S.heartT=0.45+dist*0.13;
+      sfx.heart();
+    }
+    S.whisperT-=dt;
+    if(S.whisperT<=0){ S.whisperT=14+Math.random()*16; if(dist<10) sfx.whisper(); }
+    // alert UI
+    var show=e.alert>0.03||e.state==="chase";
+    el("alertEye").className="alert-eye"+(show?" show":"");
+    el("alertFill").style.width=Math.round(e.alert*100)+"%";
+    el("dangerFrame").className="danger-frame"+((e.state==="chase"||dist<2.2)?" on":"");
+  } else {
+    el("alertEye").className="alert-eye";
+    el("dangerFrame").className="danger-frame";
+  }
+
+  /* prompt */
+  var o=p.hidden?null:nearestInteract();
+  if(p.hidden){
+    el("prompt").className="prompt show";
+    el("promptText").textContent="離開櫃子";
+  } else if(o){
+    el("prompt").className="prompt show";
+    el("promptText").textContent=o.label;
+  } else el("prompt").className="prompt";
+}
+
+/* ============================================================
+   RENDERING — pixel art drawn with rects
+   ============================================================ */
+function hash(x,y){ var n=(x*374761393+y*668265263)^0x5bf03635; n=(n^(n>>13))*1274126177; return ((n^(n>>16))>>>0)/4294967295; }
+function px(x,y,w,h,c){ ctx.fillStyle=c; ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h)); }
+
+function drawFloorTile(tx,ty,sx,sy){
+  var z=zoneAt(tx,ty);
+  var base=z?z.c:"#222d2b";
+  px(sx,sy,TILE,TILE,base);
+  // checker
+  if((tx+ty)%2===0) px(sx,sy,TILE,TILE,"rgba(255,255,255,0.035)");
+  else px(sx,sy,TILE,TILE,"rgba(0,0,0,0.09)");
+  // tile seams
+  px(sx,sy,TILE,1,"rgba(0,0,0,0.35)"); px(sx,sy,1,TILE,"rgba(0,0,0,0.35)");
+  var h=hash(tx,ty);
+  if(h>0.86){ // crack
+    px(sx+6+h*10,sy+8,10,2,"rgba(0,0,0,0.4)");
+    px(sx+12+h*8,sy+10,2,9,"rgba(0,0,0,0.35)");
+  }
+  if(h<0.07){ // dark stain
+    ctx.fillStyle="rgba(20,8,8,0.5)";
+    ctx.beginPath(); ctx.ellipse(sx+16,sy+16,10+h*60,6+h*40,h*3,0,7); ctx.fill();
+  }
+  if(h>0.93) px(sx+4,sy+22,7,5,"rgba(210,205,180,0.16)"); // paper scrap
+}
+function drawWallTile(tx,ty,sx,sy){
+  px(sx,sy,TILE,TILE,"#31403e");
+  px(sx,sy,TILE,9,"#3d504c");            // upper wall (painted band)
+  px(sx,sy+9,TILE,2,"#22302d");
+  px(sx,sy+24,TILE,8,"#24332f");          // skirting
+  px(sx,sy+24,TILE,2,"#182420");
+  px(sx,sy,1,TILE,"rgba(0,0,0,0.4)");
+  var h=hash(tx*3,ty*7);
+  if(h>0.78){ // peeling paint
+    px(sx+5+h*14,sy+3,8,6,"#57655c");
+    px(sx+7+h*14,sy+5,4,3,"#6d7a6c");
+  }
+  if(h<0.12){ // damp streak
+    px(sx+8+h*80,sy+9,4,15,"rgba(12,20,16,0.55)");
+  }
+  // windows on north wall
+  if(ty===0&&tx%4===2){
+    px(sx+5,sy+3,22,20,"#0d1a24");
+    px(sx+7,sy+5,18,16,"#1d3448");
+    px(sx+15,sy+5,2,16,"#0d1a24"); px(sx+7,sy+12,18,2,"#0d1a24");
+    px(sx+9,sy+6,5,4,"rgba(200,220,235,0.5)"); // moon glint
+    if(hash(tx,99)>0.5) px(sx+18,sy+14,6,6,"rgba(0,0,0,0.55)"); // broken pane
+  }
+  // red cross sign near nurses station wall
+  if(tx===25&&ty===9){ /* door tile, skip */ }
+}
+function drawDoor(d,sx,sy){
+  // frame
+  px(sx,sy,TILE,TILE,"#1c2725");
+  if(d.open){
+    px(sx+2,sy+2,7,TILE-4,"#4a3b2a");      // swung-open slab
+    px(sx+2,sy+2,7,3,"#5d4a34");
+    px(sx+10,sy+2,TILE-12,TILE-4,"rgba(0,0,0,0.25)");
+  } else {
+    px(sx+3,sy+1,TILE-6,TILE-2,"#54432e");
+    px(sx+5,sy+4,TILE-10,10,"#635136");
+    px(sx+5,sy+18,TILE-10,10,"#4c3c28");
+    px(sx+22,sy+15,4,4,"#c9b458");          // knob
+    if(d.locked){
+      px(sx+13,sy+11,7,8,"#8a8f8c");        // padlock plate
+      px(sx+15,sy+13,3,4,"#222");
+    }
+    if(d.id==="nurses"){ px(sx+6,sy+6,6,8,"#10181a"); px(sx+7,sy+7,2,2,"#e5484d"); }
+  }
+}
+function drawExitDoor(sx,sy){
+  px(sx,sy,TILE,TILE,"#26302c");
+  px(sx+2,sy+1,TILE-4,TILE-2,"#37504a");
+  px(sx+5,sy+4,9,11,"#16232a"); px(sx+18,sy+4,9,11,"#16232a"); // windows
+  px(sx+15,sy+1,2,TILE-2,"#1c2725");
+  px(sx+4,sy+19,10,3,"#9aa39c"); px(sx+18,sy+19,10,3,"#9aa39c"); // push bars
+  // EXIT sign
+  px(sx+4,sy-0,24,0,"#000");
+}
+function drawFurniture(f,sx,sy,t){
+  var w=f.w*TILE,h=f.h*TILE;
+  // shadow
+  ctx.fillStyle="rgba(0,0,0,0.35)";
+  ctx.fillRect(sx+3,sy+h-5,w-4,5);
+  switch(f.t){
+    case "bed":
+      px(sx+3,sy+2,w-6,h-4,"#5a6660"); px(sx+5,sy+4,w-10,h-8,"#8b968c");
+      px(sx+8,sy+6,w-16,18,"#c9cdc0");                        // pillow
+      px(sx+5,sy+30,w-10,h-36,"#4d6157");                     // blanket
+      px(sx+5,sy+30,w-10,5,"#5f7769");
+      if(hash(f.x,f.y)>0.4) px(sx+14,sy+48,16,12,"rgba(60,20,18,0.55)");
+      px(sx+3,sy+2,w-6,4,"#39423e"); px(sx+3,sy+h-6,w-6,4,"#39423e");
+      break;
+    case "bedside": case "cabinet": case "table":
+      px(sx+4,sy+5,24,24,"#4c3f2e"); px(sx+6,sy+7,20,9,"#5d4d38");
+      px(sx+13,sy+10,6,3,"#c9b458"); px(sx+6,sy+19,20,8,"#433625");
+      break;
+    case "locker":
+      px(sx+5,sy+1,22,30,"#3f5a55"); px(sx+7,sy+3,18,26,"#4a6862");
+      for(var i=0;i<3;i++) px(sx+10,sy+6+i*4,12,2,"#2c403c"); // vents
+      px(sx+21,sy+15,3,6,"#c9b458");
+      px(sx+7,sy+24,18,2,"rgba(90,30,25,0.6)");               // rust
+      break;
+    case "desk":
+      px(sx+2,sy+6,w-4,20,"#54432e"); px(sx+2,sy+6,w-4,5,"#67543a");
+      px(sx+10,sy+12,14,9,"#cfc9b4");                          // papers
+      px(sx+w-26,sy+11,12,10,"#2c3436");                       // monitor / box
+      px(sx+w-24,sy+13,8,6,Math.sin(t*2+f.x)>0.7?"#7fd8a8":"#16211c");
+      break;
+    case "counter":
+      px(sx,sy+5,w,22,"#5d6a64"); px(sx,sy+5,w,6,"#7c8a81");
+      px(sx+14,sy+13,18,9,"#cfc9b4"); px(sx+w-40,sy+12,16,10,"#3a4442");
+      break;
+    case "medcab": case "mirrorcab":
+      px(sx+4,sy+3,24,26,"#aeb8b2"); px(sx+7,sy+6,18,14,"#7e938c");
+      px(sx+14,sy+9,4,8,"#b03a3a"); px(sx+12,sy+11,8,4,"#b03a3a"); // cross
+      px(sx+7,sy+22,18,4,"#8b968c");
+      break;
+    case "shelf": case "bookshelf":
+      px(sx+2,sy+4,w-4,h-6,"#453826");
+      var cols=["#6d4a3a","#3f5a55","#5d5a3a","#4a3a55","#71563a"];
+      for(var r=0;r<Math.max(1,f.h);r++)for(var cix=0;cix<f.w*3;cix++){
+        if(hash(f.x+cix,f.y+r)>0.25)
+          px(sx+5+cix*9,sy+7+r*TILE,6,15,cols[Math.floor(hash(cix,r+f.x)*cols.length)]);
+      }
+      px(sx+2,sy+h-6,w-4,3,"#332818");
+      break;
+    case "sofa":
+      px(sx+2,sy+7,w-4,20,"#4a3a44"); px(sx+2,sy+7,w-4,7,"#5a4754");
+      px(sx+w/2-1,sy+9,2,16,"#382c34");
+      break;
+    case "plant":
+      px(sx+10,sy+19,12,10,"#6d4a3a");
+      px(sx+14,sy+8,4,12,"#3a4a34");
+      px(sx+6,sy+3,8,8,"#44543c"); px(sx+18,sy+2,8,9,"#3c4c36"); px(sx+12,sy,9,7,"#4c5e44");
+      break;
+    case "iv":
+      px(sx+14,sy+4,3,26,"#8a8f8c"); px(sx+8,sy+29,15,3,"#6d726e");
+      px(sx+17,sy+5,8,12,"rgba(190,200,180,0.75)");
+      px(sx+19,sy+14,4,4,"rgba(120,40,35,0.8)");
+      break;
+    case "wheelchair":
+      px(sx+8,sy+8,16,14,"#33413e"); px(sx+8,sy+8,16,5,"#42524e");
+      ctx.strokeStyle="#8a8f8c"; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.arc(sx+10,sy+24,7,0,7); ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx+23,sy+24,7,0,7); ctx.stroke();
+      break;
+    case "gurney":
+      px(sx+2,sy+8,w-4,16,"#7c8a81"); px(sx+4,sy+10,w-8,12,"#a9b3a8");
+      px(sx+8,sy+12,20,8,"#c9cdc0");
+      if(hash(f.x,3)>0.3) px(sx+w-34,sy+12,20,9,"rgba(60,20,18,0.5)");
+      px(sx+8,sy+24,4,6,"#555"); px(sx+w-12,sy+24,4,6,"#555");
+      break;
+    case "bench":
+      px(sx+2,sy+10,w-4,12,"#4c5a54"); px(sx+2,sy+10,w-4,4,"#5f7068");
+      px(sx+6,sy+22,4,7,"#333"); px(sx+w-10,sy+22,4,7,"#333");
+      break;
+    case "vending":
+      px(sx+4,sy+1,24,30,"#5c2e30"); px(sx+7,sy+4,13,20,"#16232a");
+      var vc=["#b03a3a","#c9a458","#3f7a6a","#4a5a8a"];
+      for(var vr=0;vr<3;vr++)for(var vcix=0;vcix<2;vcix++)
+        px(sx+9+vcix*6,sy+6+vr*6,4,5,vc[(vr+vcix)%4]);
+      px(sx+22,sy+6,4,10,"#222"); px(sx+7,sy+26,13,4,"#222");
+      break;
+    case "stall":
+      px(sx+2,sy+2,w-4,h-4,"#54655e"); px(sx+5,sy+5,w-10,h-10,"#64766c");
+      px(sx+w-12,sy+h/2,5,3,"#c9b458");
+      break;
+    case "sink":
+      px(sx+5,sy+8,22,18,"#aeb8b2"); px(sx+9,sy+12,14,10,"#7e938c");
+      px(sx+14,sy+4,4,7,"#8a8f8c");
+      break;
+    case "tub":
+      px(sx+2,sy+4,w-4,h-8,"#9aa8a0"); px(sx+7,sy+9,w-14,h-18,"#10181a");
+      px(sx+12,sy+14,22,9,"rgba(30,50,48,0.8)");
+      px(sx+w-30,sy+16,7,6,"#c9a458"); // rubber duck
+      break;
+    case "crates":
+      px(sx+3,sy+8,26,24,"#5d4a30"); px(sx+3,sy+8,26,5,"#715a3a");
+      px(sx+30,sy+16,26,24,"#54432c"); px(sx+30,sy+16,26,5,"#67543a");
+      px(sx+14,sy+2,24,20,"#635136");
+      break;
+    case "barrel":
+      ctx.fillStyle="#3f5a55"; ctx.beginPath(); ctx.ellipse(sx+16,sy+17,12,13,0,0,7); ctx.fill();
+      ctx.fillStyle="#4a6862"; ctx.beginPath(); ctx.ellipse(sx+16,sy+8,11,5,0,0,7); ctx.fill();
+      break;
+    case "elecbox":
+      px(sx+5,sy+2,22,28,"#6d726e"); px(sx+8,sy+5,16,22,"#585e5a");
+      px(sx+13,sy+8,6,10,"#e8c476");
+      px(sx+15,sy+9,2,8,"#222");
+      var lampOn=S.power&&(Math.sin(t*3)>-0.6);
+      px(sx+10,sy+22,5,5,lampOn?"#7fd8a8":"#7e2a2a");
+      px(sx+18,sy+22,5,5,S.power?"#7fd8a8":"#333");
+      break;
+  }
+}
+/* wall decorations drawn on floor-adjacent tiles */
+function drawDecor(camX,camY,t){
+  function at(tx,ty,fn){ fn(tx*TILE-camX,ty*TILE-camY); }
+  // clock on corridor wall (20,9)
+  at(20,9,function(sx,sy){
+    ctx.fillStyle="#cfc9b4"; ctx.beginPath(); ctx.arc(sx+16,sy+15,11,0,7); ctx.fill();
+    ctx.strokeStyle="#333"; ctx.lineWidth=2; ctx.stroke();
+    ctx.strokeStyle="#222"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(sx+16,sy+15); ctx.lineTo(sx+11,sy+9); ctx.stroke();   // hour ~7
+    ctx.beginPath(); ctx.moveTo(sx+16,sy+15); ctx.lineTo(sx+19,sy+6); ctx.stroke();   // min ~14
+    px(sx+15,sy+14,3,3,"#b03a3a");
+  });
+  // calendar 304 north wall
+  at(15,0,function(sx,sy){
+    px(sx+7,sy+6,18,22,"#cfc9b4"); px(sx+7,sy+6,18,5,"#b03a3a");
+    for(var i=0;i<12;i++) px(sx+9+(i%4)*4,sy+14+Math.floor(i/4)*4,3,3,"rgba(176,58,58,0.8)");
+  });
+  // poster corridor
+  at(32,9,function(sx,sy){
+    px(sx+5,sy+4,22,25,"#b9bfae"); px(sx+8,sy+7,16,10,"#7e938c");
+    px(sx+14,sy+8,4,8,"#e8e2cf"); px(sx+12,sy+10,8,4,"#e8e2cf");
+    px(sx+8,sy+20,16,2,"#666"); px(sx+8,sy+24,12,2,"#888");
+  });
+  // photo office north wall
+  at(38,0,function(sx,sy){
+    px(sx+3,sy+6,26,19,"#4c3f2e"); px(sx+6,sy+9,20,13,"#8b968c");
+    for(var i=0;i<4;i++){ px(sx+8+i*5,sy+12,3,4,"#d8c8a8"); px(sx+8+i*5,sy+16,3,6,"#e8e8e0"); }
+  });
+  // vent 302
+  at(8,8,function(sx,sy){
+    px(sx+4,sy+16,24,14,"#39423e");
+    for(var i=0;i<3;i++) px(sx+7,sy+19+i*4,18,2,"#141a18");
+    if(!S.items.wardkey) px(sx+5,sy+17,3,3,"#c9b458");
+  });
+  // room signs above doors
+  ctx.font="bold 11px monospace"; ctx.textAlign="center";
+  var signs=[[5,9,"302"],[15,9,"304"],[25,9,"護理站"],[38,9,"院長室"],[5,14,"浴室"],[15,14,"倉庫"],[25,14,"306"],[38,14,"出口大廳"]];
+  signs.forEach(function(s){
+    var sx=s[0]*TILE-camX+16, sy=s[1]*TILE-camY-4;
+    ctx.fillStyle="rgba(5,10,10,0.75)";
+    var wpx=ctx.measureText(s[2]).width+10;
+    ctx.fillRect(sx-wpx/2,sy-11,wpx,15);
+    ctx.fillStyle="#cfe0d2"; ctx.fillText(s[2],sx,sy);
+  });
+  // EXIT sign
+  var ex=(MW-1)*TILE-camX+16, ey=20*TILE-camY+22;
+  var glow=S.power?1:0.35+0.2*Math.sin(t*2);
+  ctx.fillStyle="rgba(20,60,40,"+(0.85*glow)+")";
+  ctx.fillRect(ex-22,ey-11,44,16);
+  ctx.fillStyle="rgba(140,255,180,"+glow+")";
+  ctx.font="bold 12px monospace"; ctx.fillText("EXIT →",ex,ey+1);
+  ctx.textAlign="left";
+}
+
+/* pixel sprites */
+var PLAYER_SPRITE=[
+"....hhhh....",
+"...hhhhhh...",
+"...hssss h..".replace(" ",""),
+"...ssssss...",
+"....ssss....",
+"..gggggggg..",
+".sggggggggs.",
+".sggwwwwggs.",
+"..gggggggg..",
+"..gggggggg..",
+"...gg..gg...",
+"...ss..ss...",
+"..fff..fff.."
+];
+var PLAYER_SPRITE_B=[
+"....hhhh....",
+"...hhhhhh...",
+"...hssssh...",
+"...ssssss...",
+"....ssss....",
+"..gggggggg..",
+".sggggggggs.",
+".sggwwwwggs.",
+"..gggggggg..",
+"..gggggggg..",
+"....gggg....",
+"....s..s....",
+"...ff..ff..."
+];
+var NURSE_SPRITE=[
+"....wwww....",
+"...wwwwww...",
+"..hhhhhhhh..",
+"..hhhhhhhh..",
+"..hhhwwhhh..",
+"..hhhhhhhh..",
+"...hhhhhh...",
+"..wwwwwwww..",
+".hwwwwwwwwh.",
+".hwwrrrrwwh.",
+".hwwwwwwwwh.",
+"..wwwwwwww..",
+"..wwwwwwww..",
+"..wwwwwwww..",
+"..www..www..",
+"..ww....ww..",
+".hhh....hhh."
+];
+var NURSE_SPRITE_B=[
+"....wwww....",
+"...wwwwww...",
+"..hhhhhhhh..",
+"..hhhhhhhh..",
+"..hhhwwhhh..",
+"..hhhhhhhh..",
+"...hhhhhh...",
+"..wwwwwwww..",
+".hwwwwwwwwh.",
+".hwwrrrrwwh.",
+".hwwwwwwwwh.",
+"..wwwwwwww..",
+"..wwwwwwww..",
+"...wwwwww...",
+"...ww..ww...",
+"..ww....ww..",
+".hhh....hhh."
+];
+function drawSprite(rows,palette,cx,cy,scale,flip){
+  var w=rows[0].length,h=rows.length;
+  var x0=Math.round(cx-w*scale/2), y0=Math.round(cy-h*scale);
+  for(var r=0;r<h;r++){
+    var row=rows[r];
+    for(var c=0;c<w;c++){
+      var ch=row[flip?(w-1-c):c];
+      if(ch==="."||ch===" ") continue;
+      var col=palette[ch];
+      if(!col) continue;
+      ctx.fillStyle=col;
+      ctx.fillRect(x0+c*scale,y0+r*scale,scale,scale);
+    }
+  }
+}
+function drawPlayer(sx,sy,t){
+  var p=S.player;
+  ctx.fillStyle="rgba(0,0,0,0.45)";
+  ctx.beginPath(); ctx.ellipse(sx,sy+2,13,5,0,0,7); ctx.fill();
+  if(p.hidden) return;
+  var frame=p.moving&&(Math.floor(t*(p.run?11:8))%2===0);
+  var bob=p.moving?Math.abs(Math.sin(t*(p.run?11:8)))*2:Math.sin(t*2)*0.7;
+  var pal={h:"#2c2320",s:"#d9b48f",g:"#7e9a8c",w:"#e8e2cf",f:"#4a3b2a"};
+  if(p.dir==="up") pal.s="#c9a37c";
+  drawSprite(frame?PLAYER_SPRITE_B:PLAYER_SPRITE,pal,sx,sy+4-bob,2.6,p.dir==="left");
+  // flashlight in hand
+  if(S.items.flashlight){
+    var hx=sx+p.faceX*14, hy=sy-16+p.faceY*8;
+    px(hx-3,hy-3,7,7,"#2c3436"); px(hx-1,hy-1,3,3,"#ffe9a8");
+  }
+  if(p.sneak){
+    ctx.fillStyle="rgba(159,216,180,0.9)";
+    ctx.font="bold 10px monospace"; ctx.textAlign="center";
+    ctx.fillText("蹲",sx,sy-38); ctx.textAlign="left";
+  }
+}
+function drawNurse(sx,sy,t){
+  var e=S.enemy;
+  ctx.fillStyle="rgba(0,0,0,0.55)";
+  ctx.beginPath(); ctx.ellipse(sx,sy+2,15,6,0,0,7); ctx.fill();
+  var chasing=e.state==="chase";
+  var frame=Math.floor(t*(chasing?9:5))%2===0;
+  var sway=Math.sin(t*(chasing?9:4.5))*2.2;
+  var pal={h:"#0c0c10",w:chasing?"#cfc4b8":"#b9b4a6",r:"#7e2a2a"};
+  drawSprite(frame?NURSE_SPRITE_B:NURSE_SPRITE,pal,sx+sway*0.4,sy+5,2.9,e.dir==="left");
+  // one visible eye through hair when alerted
+  if(e.alert>0.25||chasing){
+    var ex=sx+(e.dir==="left"?-3:3);
+    px(ex-1,sy-34,3,3,"#ff3b3b");
+    ctx.fillStyle="rgba(255,59,59,0.25)";
+    ctx.beginPath(); ctx.arc(ex,sy-33,7,0,7); ctx.fill();
+  }
+  if(chasing){
+    ctx.fillStyle="#ff5a5a"; ctx.font="bold 15px monospace"; ctx.textAlign="center";
+    ctx.fillText("!",sx,sy-52+Math.sin(t*10)*2); ctx.textAlign="left";
+  }
+}
+
+/* lighting */
+var lightCanvas=document.createElement("canvas");
+function drawLighting(camX,camY,t){
+  var W=canvas.width,H=canvas.height;
+  if(lightCanvas.width!==W||lightCanvas.height!==H){ lightCanvas.width=W; lightCanvas.height=H; }
+  var lc=lightCanvas.getContext("2d");
+  lc.globalCompositeOperation="source-over";
+  lc.clearRect(0,0,W,H);
+  var dark=S.power?0.45:0.64;
+  if(S.flicker>0&&Math.random()>0.5) dark=0.35;
+  lc.fillStyle="rgba(3,6,10,"+dark+")";
+  lc.fillRect(0,0,W,H);
+  lc.globalCompositeOperation="destination-out";
+  function hole(x,y,r,alpha){
+    var g=lc.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,"rgba(0,0,0,"+alpha+")");
+    g.addColorStop(0.55,"rgba(0,0,0,"+(alpha*0.55)+")");
+    g.addColorStop(1,"rgba(0,0,0,0)");
+    lc.fillStyle=g;
+    lc.beginPath(); lc.arc(x,y,r,0,7); lc.fill();
+  }
+  var p=S.player;
+  var psx=p.x*TILE-camX, psy=p.y*TILE-camY-14;
+  if(p.hidden){
+    hole(psx,psy,70,0.5);
+  } else if(S.items.flashlight){
+    var flick=(Math.random()>0.965)?0.55:1;
+    hole(psx,psy,150*flick,0.92);
+    // cone
+    var ang=Math.atan2(p.faceY,p.faceX);
+    var g2=lc.createRadialGradient(psx,psy,10,psx,psy,330*flick);
+    g2.addColorStop(0,"rgba(0,0,0,0.95)");
+    g2.addColorStop(1,"rgba(0,0,0,0)");
+    lc.fillStyle=g2;
+    lc.beginPath();
+    lc.moveTo(psx,psy);
+    lc.arc(psx,psy,330*flick,ang-0.42,ang+0.42);
+    lc.closePath(); lc.fill();
+  } else {
+    hole(psx,psy,185,0.9);
+  }
+  // moonlight windows (north)
+  for(var tx=2;tx<MW;tx+=4){
+    hole(tx*TILE-camX+16,40-camY,110,0.4);
+  }
+  // emergency red lights in corridor
+  [8,23,38].forEach(function(tx,i){
+    var pulse=0.3+0.18*Math.sin(t*2.2+i*2);
+    hole(tx*TILE-camX+16,10*TILE-camY,120,pulse);
+  });
+  // exit sign glow
+  hole((MW-1)*TILE-camX+16,20*TILE-camY+22,90,S.power?0.8:0.4);
+  // nurse faint aura so player can sense her
+  if(S.enemy.active){
+    hole(S.enemy.x*TILE-camX,S.enemy.y*TILE-camY-16,64,0.34);
+  }
+  ctx.drawImage(lightCanvas,0,0);
+  // warm flashlight tint
+  if(S.items.flashlight&&!p.hidden){
+    var ang2=Math.atan2(p.faceY,p.faceX);
+    var wg=ctx.createRadialGradient(psx,psy,10,psx,psy,300);
+    wg.addColorStop(0,"rgba(255,225,160,0.13)");
+    wg.addColorStop(1,"rgba(255,225,160,0)");
+    ctx.fillStyle=wg;
+    ctx.beginPath(); ctx.moveTo(psx,psy);
+    ctx.arc(psx,psy,300,ang2-0.42,ang2+0.42); ctx.closePath(); ctx.fill();
+  }
+  // emergency red tint
+  [8,23,38].forEach(function(tx,i){
+    var a=0.05+0.035*Math.sin(t*2.2+i*2);
+    var rg=ctx.createRadialGradient(tx*TILE-camX+16,10*TILE-camY,4,tx*TILE-camX+16,10*TILE-camY,130);
+    rg.addColorStop(0,"rgba(229,72,77,"+a+")");
+    rg.addColorStop(1,"rgba(229,72,77,0)");
+    ctx.fillStyle=rg;
+    ctx.beginPath(); ctx.arc(tx*TILE-camX+16,10*TILE-camY,130,0,7); ctx.fill();
+  });
+}
+
+function render(t){
+  var W=canvas.width,H=canvas.height;
+  var p=S.player;
+  // camera follows player, clamped
+  var camX=Math.max(0,Math.min(MW*TILE-W,p.x*TILE-W/2));
+  var camY=Math.max(0,Math.min(MH*TILE-H,p.y*TILE-H/2));
+  if(MW*TILE<W) camX=(MW*TILE-W)/2;
+  if(MH*TILE<H) camY=(MH*TILE-H)/2;
+  if(S.shake>0){
+    camX+=(Math.random()-0.5)*S.shake*22;
+    camY+=(Math.random()-0.5)*S.shake*22;
+  }
+  camX=Math.round(camX); camY=Math.round(camY);
+  S.camX=camX; S.camY=camY;
+
+  ctx.fillStyle="#05080a"; ctx.fillRect(0,0,W,H);
+  var tx0=Math.max(0,Math.floor(camX/TILE)), tx1=Math.min(MW-1,Math.ceil((camX+W)/TILE));
+  var ty0=Math.max(0,Math.floor(camY/TILE)), ty1=Math.min(MH-1,Math.ceil((camY+H)/TILE));
+  var tx,ty;
+  for(ty=ty0;ty<=ty1;ty++)for(tx=tx0;tx<=tx1;tx++){
+    var sx=tx*TILE-camX, sy=ty*TILE-camY;
+    if(isWall(tx,ty)) drawWallTile(tx,ty,sx,sy);
+    else drawFloorTile(tx,ty,sx,sy);
+  }
+  // exit door
+  drawExitDoor((MW-1)*TILE-camX,21*TILE-camY);
+  // doors
+  doors.forEach(function(d){ drawDoor(d,d.x*TILE-camX,d.y*TILE-camY); });
+  drawDecor(camX,camY,t);
+  // furniture sorted by y
+  furniture.slice().sort(function(a,b){return (a.y+a.h)-(b.y+b.h);}).forEach(function(f){
+    drawFurniture(f,f.x*TILE-camX,f.y*TILE-camY,t);
+  });
+  // interact sparkle on nearest target
+  if(S.mode==="play"&&!p.hidden){
+    var o=nearestInteract();
+    if(o){
+      var ox=o.x*TILE-camX, oy=o.y*TILE-camY-6+Math.sin(t*4)*3;
+      ctx.fillStyle="rgba(232,196,118,0.95)";
+      ctx.beginPath();
+      ctx.moveTo(ox,oy-7); ctx.lineTo(ox+4,oy); ctx.lineTo(ox,oy+7); ctx.lineTo(ox-4,oy);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  // characters sorted by y
+  var chars=[];
+  chars.push({y:p.y,fn:function(){ drawPlayer(p.x*TILE-camX,p.y*TILE-camY,t); }});
+  if(S.enemy.active||S.mode==="intro"){
+    var e=S.enemy;
+    chars.push({y:e.y,fn:function(){ drawNurse(e.x*TILE-camX,e.y*TILE-camY,t); }});
+  }
+  chars.sort(function(a,b){return a.y-b.y;}).forEach(function(c){c.fn();});
+
+  drawLighting(camX,camY,t);
+
+  // hidden: locker slats overlay
+  if(p.hidden){
+    ctx.fillStyle="rgba(2,4,4,0.55)"; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="rgba(0,0,0,0.85)";
+    for(var i=0;i<7;i++) ctx.fillRect(0,i*(H/7),W,H/14);
+  }
+  // caught flash
+  if(S.mode==="caught"){
+    ctx.fillStyle="rgba(120,10,14,"+(0.35+0.2*Math.sin(t*18))+")";
+    ctx.fillRect(0,0,W,H);
+  }
+}
+
+/* canvas sizing: keep internal resolution, CSS scales */
+function fitCanvas(){
+  var stage=el("stage");
+  var r=stage.getBoundingClientRect();
+  var aspect=r.width/Math.max(1,r.height);
+  // narrower internal view on phones = closer camera, bigger pixels
+  canvas.width=Math.round(Math.max(520,Math.min(960,r.width*1.35)));
+  canvas.height=Math.round(Math.max(380,Math.min(760,canvas.width/aspect)));
+  ctx.imageSmoothingEnabled=false;
+}
+window.addEventListener("resize",fitCanvas);
+fitCanvas();
+
+/* main loop */
+var lastTs=0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  var dt=Math.min(0.05,(ts-lastTs)/1000||0.016);
+  lastTs=ts;
+  update(dt);
+  render(ts/1000);
+}
+requestAnimationFrame(loop);
+refreshHUD();
+</script>
+</body>
+</html>
